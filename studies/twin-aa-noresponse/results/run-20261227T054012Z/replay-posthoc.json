@@ -1,0 +1,30 @@
+{
+ "registered_report_only": false,
+ "post_hoc": true,
+ "engine": "0.13.0-pre",
+ "runs": 100,
+ "configs": {
+  "as_run": {
+   "metrics": [
+    "http_5xx",
+    "p99_latency",
+    "no_response"
+   ],
+   "rollbacks": 0,
+   "of": 100,
+   "rollback_runs": [],
+   "mismatches": []
+  },
+  "without_no_response": {
+   "metrics": [
+    "http_5xx",
+    "p99_latency"
+   ],
+   "rollbacks": 0,
+   "of": 100,
+   "rollback_runs": [],
+   "mismatches": []
+  }
+ },
+ "reproduces_as_run": true
+}
