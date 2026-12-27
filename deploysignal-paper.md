@@ -1,3 +1,32 @@
+> **Frozen snapshot, 2026-06-29. Superseded as a current claim (banner added 2026-12-27).**
+> The text below is unchanged. Cite it as what the project claimed on 2026-06-29, not as a
+> description of the system. What it now gets wrong, against this repo:
+>
+> 1. **Rollback authority (§3.1).** "Rollback on any fire" no longer describes the
+>    gate. Families A, C and D are advisory since 2026-10-02 and Family E since 2026-09-02;
+>    Family B holds without rolling back on a compiled profile
+>    (`engine/_guarantees-temporal.ts:34`, `engine/guarantees.ts:105,217`).
+> 2. **"A provable cap on false rollbacks" (§2).** The cap holds under a null the baseline must
+>    supply. At Ville thresholds on real telemetry the Family A gate rolled back 40 of 44 healthy
+>    GPU units and 13 of 87 healthy request-stream windows, against a bar of 0.05
+>    (`studies/gwdg-gate/REPORT.md`, `studies/burstgpt-gate/REPORT.md`). The Family A and C
+>    plug-in envelopes declare `validUnderEstimatedBaseline: false`
+>    (`engine/_guarantees-temporal.ts:14-15`).
+> 3. **The thresholds a full compile ships (§3.2, §3.4).** A config compiled with the full family
+>    set runs Family A at bootstrap thresholds, 1,973 on p99 and 68 on the error rate in one
+>    study, where Ville's threshold is 15,000
+>    (`decisions/0002-self-calibration-ACCEPTANCE.md`, "A confound found on the way").
+> 4. **The α partition and its classical members (§2, §3.2, §4).** Family A no longer co-ships a
+>    classical CUSUM, and the MMD bootstrap-null fallback is retired from dispatch
+>    (`engine/guarantees.ts:15-41`).
+> 5. **Detection figures (§4).** 5 of 5 and a median of about 6 ticks are characterised on
+>    synthetic baselines, as §5 says. No real-telemetry detection figure exists for the
+>    temporal path.
+> 6. **What is missing.** The randomized twin, the path whose real-service A/A passed, postdates
+>    this draft (`decisions/0001-twin-rollback-authority.md`).
+>
+> §2's exposition of Ville's inequality and §3.3's slowbleed description are not affected.
+
 # Anytime-Valid Deploy Gating for AI Inference: A Ville-Bounded Detector Portfolio Compiled from Service-Level Baselines
 
 *Workshop draft. Standard academic tone; claims are scoped to what the

@@ -139,6 +139,54 @@ The health gate knows nothing about risk tiers, time windows, or approval
 state — it evaluates signals against the thresholds the policy context hands
 it. Detectors are independent; no inter-detector dependencies.
 
+## The twin path (`engine/gates/_health-twin.ts`)
+
+A compiled config that declares `twin_arm` takes a separate branch of the health gate and
+returns from it: no Family A–E, no structural rule and no policy gate runs beside it
+(`engine/gates/health.ts:88-91`; `POLICY_GATE_IDS`, `engine/guarantees.ts:218-221`). The
+branch tests the canary against a concurrent control arm on the old version under
+randomized per-request routing. Nothing is read from a baseline.
+
+- **Engine wrapper.** `_health-twin.ts` converts the profile's `twin_arm` block to the
+  engine's `TwinGateConfig`, steps `stepTwinGate` (engine `per-shard/twin-gate`) once per
+  tick, and maps the engine's verdict onto the gate's words: `inconclusive` becomes `hold`
+  and `invalid_experiment` becomes `halt` (`TWIN_VERDICT_MAP`, `:40-46`). The gate state
+  rides the TrendBuffer as `twinArmState` (`:197-212`). The report adds `ticks_to_detect`,
+  the engine's planning figure, once it is computable.
+- **Metric kinds.** `rate` compares the canary's share of bad events with its traffic
+  share. `sign` asks whether the canary's tick value is worse than the control's, beyond a
+  margin when one is declared. The engine refuses `sign` at unequal weights, and `rate`
+  there unless `allow_unequal_rate_split` is set (`:7-12`).
+- **Gate service.** A session created with `mode: "twin"` takes tick bodies of per-arm
+  counts and values and answers with the verdict, the engine verdict, `authority`, the
+  sample-ratio e-value and per-metric e-values (`service/gate-http/_gate-twin.ts:1-13`). The
+  session record and one verdict line per tick are durable. The gate state is in memory: a
+  restart voids every active twin session, and a session whose state is missing mid-bake is
+  voided `twin_state_lost` (`:19-23`).
+- **Metric sources** (`service/sources/`). A source turns one wall-clock window of
+  telemetry into a tick body (`metric-source.ts`). `cloudwatch.ts` reads ALB target-group
+  metrics: target 5xx over request count as a `rate`, target response time p99 as a `sign`.
+  `prometheus.ts` evaluates PromQL templates per arm: counters and histogram exceedances
+  as `rate`, gauges as `sign`. Neither source computes the unanswered-requests metric that
+  ADR 0001 D1 item 6 requires; the studies' runner did
+  (`studies/twin-aa-noresponse/REPORT.md` §5).
+- **Orchestrator hooks.** `integrations/codedeploy/after-allow-traffic.ts` runs a twin
+  session from a CodeDeploy `AfterAllowTraffic` Lambda and reports `Succeeded` for every
+  verdict while the gate states `"authority": "advisory"` (`decideStatus`, `:218-224`).
+  `service/gate-http/argo/twin-analysis-template.yaml` lists its metric under
+  `spec.dryRun`, so a measurement never decides the AnalysisRun. Neither surface has been
+  exercised end to end in a registered run (ADR 0001 D5).
+- **Authority: advisory** (`TWIN_ARM_AUTHORITY`, `engine/guarantees.ts:201`). A twin
+  verdict enters neither `rollback[]`, `firing_families` nor `alpha_spent`; the session
+  record is `mode: 'shadow'`, so `GET /v1/verdict` serves code 0 with the real code on
+  `shadow_verdict_code` (`service/gate-http/_gate-twin.ts:25-28,250`).
+  [`decisions/0001-twin-rollback-authority.md`](decisions/0001-twin-rollback-authority.md)
+  sets the conditions under which that changes; its implementation is not merged.
+
+What the path measured on a real service, and what it costs in ticks, is in `README.md`
+("Where the null comes from", "What the twin costs") and in ADR 0001 §2, §5 and
+Amendment 1.
+
 ## Anvil suppression (Addition #29)
 
 When the caller declares an `expectedFailurePattern` (chaos experiments),
@@ -157,6 +205,11 @@ Both fusion topologies compute every tick:
 - **Portfolio** (`fuseVerdict`, `engine/verdict.ts`) — α-budget fusion across
   the five families, always emitted for audit and promoted to the primary
   verdict when `fusionTopology === 'portfolio'`.
+
+Since C87 neither topology rolls back on a Family A, C or D fire. Those fires book
+`alpha_spent: 0` and appear on the fused verdict's `advisory_families`, never on
+`firing_families` (`engine/_guarantees-temporal.ts:19-28`). A twin session is fused by
+neither topology: its verdict comes from the twin path alone.
 
 The verdict union is `'rollback' | 'extend' | 'proceed' | 'baking'` —
 `baking` is internal (in-window, insufficient evidence to conclude) and is
@@ -207,7 +260,13 @@ at a glance`):
 
 - **Implemented, runtime path:** everything in the pipeline diagram above
   except as noted; five detector families; both fusion topologies; audit v2;
-  Anvil suppression; verdict grouping + advisory fan-out.
+  Anvil suppression; verdict grouping + advisory fan-out; the twin path, its gate-service
+  sessions, the CloudWatch and Prometheus sources, the CodeDeploy hook and the Argo
+  template.
+- **Rollback authority of what is implemented:** policy gates and short-circuits,
+  rollback; Family B, hold-only beside a compiled statistical family; Families A, C, D
+  and E, advisory; the twin, advisory (`engine/guarantees.ts:105,201,217,221`;
+  `engine/_guarantees-temporal.ts:34`; `DORMANCY.md`).
 - **Implemented, offline tools:** calibration compiler (`tools/calibrate.ts`),
   regression injection, real-trace ingestion, shadow-compare CLI, demo
   builders.

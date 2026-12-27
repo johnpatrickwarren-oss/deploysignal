@@ -186,3 +186,69 @@ template and CodeDeploy hook are untouched (D5).
    non-synthetic service exist. Smaller claim, simpler eligibility, no latency veto.
 3. **Stay advisory** and collect a non-synthetic service's A/A first. No risk of a wrongful
    automated rollback; the gate remains a report nobody is obliged to act on.
+
+## Amendment 1 — 2026-12-27 (PROPOSED; John accepts by merging)
+
+Written by a Claude session working for John, after an evaluation of the repo on 2026-12-26. It
+changes no decision D1–D5. It states three properties of the evidence that §2 and §5 do not, and
+fills D1 item 6's open clause from the study that has since run. The functions named below,
+`rollbackTickFloor` and `ticksToDetectLimit`, are in deploysignal-engine PR #120
+(`per-shard/twin-planning.ts`, `test/twin-planning.test.ts`, `test/twin-gate.test.ts`), open at
+the time of writing and in no released engine version.
+
+**A1. §5's tick figures are constants of the construction, not of the traffic.** The betting
+e-process caps its bet at half the wealth (engine `detectors/_paired-bet.ts`,
+`PAIRED_BET_MAX_FRACTION = 0.5`), so one tick multiplies a metric's wealth by at most
+1 + ½(1 − m)/m for a null mean m, which is 1.5 at m = ½. A `rate` metric contributes one step
+per tick however many events the tick holds. The bet for a tick is set from earlier ticks, so
+the first bet is zero (`pairedBetLambda`, same file). Two consequences:
+
+| Metrics declared | Rollback threshold (n/α at α 0.05) | Capped ticks needed, ⌈ln(threshold) / ln 1.5⌉ | Earliest rollback tick at m = ½ | Planned ticks at unbounded traffic, error odds ×1.2 / ×1.5 / ×2 | Smallest odds ratio planned inside 60 ticks |
+|---|---|---|---|---|---|
+| 1 | 20 | 8 | 9 | 67.4 / 31.5 / 19.6 | 1.228 |
+| 2 | 40 | 10 | 11 | 83.0 / 38.8 / 24.1 | 1.291 |
+| 3 | 60 | 11 | 12 | 92.2 / 43.1 / 26.8 | 1.330 |
+
+For a `sign` metric m is exactly ½, and the fourth column is what §5 measured: `AB-lat30` (two
+metrics) rolled back at tick 11 in every run. For a `rate` metric m is the canary's share of that
+tick's requests (engine `detectors/twin-contrast.ts:175`), so the cap moves around 1.5 by about
+0.02 per tick at 1,200 requests per arm, and a rollback can come one tick earlier when the
+threshold sits just above a power of 1.5. `AB-reset-nr` (three metrics, threshold 60 against
+1.5^10 = 57.7) rolled back at ticks 11–12 (`studies/twin-fault-shapes/REPORT.md:21,24`).
+
+The planned ticks are `ticksToDetect`'s limit as bad events per tick grow without bound. §5's
+sentence "the planner may size bakes at this traffic" holds for ticks. For `AB-5xx-1.5` the
+planner gives 43.4 ticks at 6 baseline errors per arm per tick and 38.8 at any higher volume:
+more traffic buys at most 4.6 ticks. The study's median was tick 40.
+
+**A2. D1 item 3's 60-tick cap fixes the smallest regression a bake can be planned for.** From the
+last column: an error-odds ratio of about 1.29 with two metrics and 1.33 with three, at any
+traffic. A smaller regression can still roll back inside 60 ticks by chance; the planner cannot
+promise it. D1 does not change. A service whose regressions of concern are smaller than ×1.3
+needs a measured longer bake (item 3 makes longer bakes ineligible until one exists) or a
+different lever (below).
+
+**A3. §2's pooled 0 of 344 is a routing-and-counting result.** The study service emits its 503s
+on an evenly spaced fraction of each process's requests
+(`studies/twin-aa-real/infra/service/server.mjs:3-5,44`), so the two arms' rates agree to four
+decimals (26,304 of 5,259,682 requests, `studies/twin-aa-real/REPORT.md:70-72`). The `rate`
+kind's A/A therefore shows that randomized routing, the target-group counters and the gate's
+arithmetic introduce no arm-level effect. It does not show that organic errors, which arrive in
+bursts and can concentrate on one task, leave two arms exchangeable within a tick. Until a
+registered study on a service with organic errors exists, D2's per-service A/A is the only cover
+for that case. That study is the next registration; its service is not chosen.
+
+**A4. D1 item 6's A/A has run** (this statement depends on PR #199, which carries the report).
+Study `2026-10-twin-aa-noresponse`, 100 runs at one task per arm with `no_response` declared as
+a third `rate` metric: N1 PASS, 0 of 100 (one-sided 95% upper bound 0.030); N4 PASS, 6.10
+unanswered requests per tick in each arm (`studies/twin-aa-noresponse/REPORT.md`). Item 6's
+"(none has run; §5)" and §5's "its A/A is still owed" are answered for the injected base rate.
+A3's limit applies to it in the same way: the dropped connections come from the same
+per-process counter (`server.mjs:24-25,43`).
+
+**Open, not decided here.** Tick length is the lever A1 leaves for a faster rollback: the floor
+is a count of ticks, so 10-second ticks would put it under two minutes of wall-clock time. Two
+costs come with it. CloudWatch publishes ALB metrics at 60 s, so a shorter tick needs another
+metric source. And the bet cap is what limits the damage one bursty tick can do; shorter ticks
+shorten the burst it absorbs. No study has run at any tick other than 60 s.
+
