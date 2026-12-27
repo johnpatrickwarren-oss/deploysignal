@@ -1,0 +1,31 @@
+{
+ "study_id": "2026-10-twin-aa-noresponse",
+ "generated_at": "2026-12-27T05:40:12.047Z",
+ "analysis_repo_head": "b692e2c78eb12269dac484ad0878b512912390f0",
+ "analysis_tracked_changes": [],
+ "committed_before_run_0": true,
+ "inputs": {
+  "summaries": 100,
+  "driver_logs": 100,
+  "revisions": {
+   "0": "twin-aa-l0:4",
+   "1": "twin-aa-l1:4",
+   "2": "twin-aa-l2:4",
+   "3": "twin-aa-l3:4"
+  },
+  "evidence": {
+   "count": 1347,
+   "start": "2026-10-24T06:30:00Z",
+   "end": "2026-10-25T17:30:00Z"
+  }
+ },
+ "runner_repo_shas": [
+  "b692e2c78eb12269dac484ad0878b512912390f0"
+ ],
+ "engines": [
+  {
+   "version": "0.13.0-pre",
+   "resolved": "git+ssh://git@github.com/johnpatrickwarren-oss/deploysignal-engine.git#de25786c0a6b15935aa9416b04359f6a3e309106"
+  }
+ ]
+}

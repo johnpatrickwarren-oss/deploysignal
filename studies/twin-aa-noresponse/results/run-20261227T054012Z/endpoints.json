@@ -1,0 +1,218 @@
+{
+ "registered": {
+  "R": 100,
+  "B": 0.1062,
+  "max_rollbacks": 10,
+  "stop_after_rollbacks": 11,
+  "attempt_cap": 150,
+  "n2_max_halts": 2,
+  "n4_lo": 3,
+  "n4_hi": 12,
+  "offset_excess": 10,
+  "margin": 0.1,
+  "v8_lo_s": 0.02,
+  "v8_hi_s": 0.4
+ },
+ "placement": {
+  "0": {
+   "stratum": "S",
+   "baseline": "us-east-1a",
+   "canary": "us-east-1a"
+  },
+  "1": {
+   "stratum": "S",
+   "baseline": "us-east-1b",
+   "canary": "us-east-1b"
+  },
+  "2": {
+   "stratum": "X",
+   "baseline": "us-east-1a",
+   "canary": "us-east-1b"
+  },
+  "3": {
+   "stratum": "X",
+   "baseline": "us-east-1b",
+   "canary": "us-east-1a"
+  }
+ },
+ "cell": "AA-nr",
+ "attempts": 100,
+ "deploy_failures": [],
+ "summaries": 100,
+ "N1": {
+  "executable": 100,
+  "rollbacks": 0,
+  "rate": 0,
+  "stop_rule_tripped": false,
+  "verdict": "PASS",
+  "void_runs": [],
+  "rollbacks_by_run": [],
+  "fired_by_detector": {}
+ },
+ "N2": {
+  "halts": 0,
+  "attempted": 100,
+  "verdict": "PASS"
+ },
+ "N3": {
+  "count": 0,
+  "verdict": "PASS"
+ },
+ "N4": {
+  "median_canary": 6.1,
+  "median_control": 6.1,
+  "verdict": "PASS"
+ },
+ "report_only": {
+  "no_response_detector_fires": 0,
+  "rate_5xx_detector_fires": 0,
+  "unanswered_per_tick": {
+   "canary": {
+    "min": 6.05,
+    "median": 6.1,
+    "max": 6.166666666666667
+   },
+   "control": {
+    "min": 6.05,
+    "median": 6.1,
+    "max": 6.183333333333334
+   }
+  },
+  "zero_both_share": {
+   "min": 0,
+   "median": 0,
+   "max": 0
+  },
+  "control_excess_ticks": 0,
+  "canary_excess_ticks": 0,
+  "no_response_max_rollback_e": {
+   "min": 1,
+   "median": 1,
+   "max": 1.0116756616714146
+  },
+  "strata": {
+   "S": {
+    "executable": 50,
+    "rollbacks": 0
+   },
+   "X": {
+    "executable": 50,
+    "rollbacks": 0
+   }
+  },
+  "w0_rollbacks": 0,
+  "margined_share": {
+   "min": 0,
+   "median": 0.03333333333333333,
+   "max": 0.15
+  },
+  "median_control_p99_ms": {
+   "min": 75.30764287744623,
+   "median": 76.37953293660169,
+   "max": 78.35314629425008
+  }
+ },
+ "authority_violations": 0,
+ "v10_void_runs": [],
+ "v9_void_runs": [],
+ "v67": {
+  "evaluated_runs": 100,
+  "flagged_runs": [],
+  "unassigned_inside_runs": [
+   464,
+   465,
+   466,
+   467,
+   468,
+   469,
+   470,
+   471,
+   472,
+   473,
+   474,
+   475,
+   476,
+   477,
+   478,
+   479,
+   480,
+   481,
+   482,
+   483,
+   484,
+   485,
+   486,
+   487,
+   488,
+   489,
+   490,
+   491,
+   492,
+   493,
+   494,
+   495,
+   496,
+   497,
+   498,
+   499,
+   500,
+   501,
+   502,
+   503,
+   504,
+   505,
+   506,
+   507,
+   508,
+   510,
+   511,
+   512,
+   514,
+   516,
+   518,
+   519,
+   520,
+   521,
+   522,
+   523,
+   524,
+   525,
+   526,
+   527,
+   528,
+   529,
+   530,
+   531,
+   533,
+   534,
+   535,
+   536,
+   537,
+   538,
+   544,
+   545,
+   546,
+   547,
+   548,
+   549,
+   550,
+   551,
+   552,
+   553,
+   554,
+   555,
+   561,
+   562,
+   563
+  ]
+ },
+ "repo_shas": [
+  "b692e2c78eb12269dac484ad0878b512912390f0"
+ ],
+ "engines": [
+  {
+   "version": "0.13.0-pre",
+   "resolved": "git+ssh://git@github.com/johnpatrickwarren-oss/deploysignal-engine.git#de25786c0a6b15935aa9416b04359f6a3e309106"
+  }
+ ]
+}
