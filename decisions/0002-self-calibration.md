@@ -41,6 +41,12 @@ the temporal path advises on it:
    exact 95% upper bound on the per-session rate, the ids that fired and the ticks, the holds, and
    the span and exclusions used. Store it in the lifecycle store as `self_calibration` with its
    timestamp, the engine version and the compiled config's hash.
+   *2026-12-26 (John, with C87):* a "rollback-class fire" here is a session that rolled back **or**
+   recorded an advisory A/C/D fire. While `TEMPORAL_PATH_AUTHORITY` is `'advisory'` those families'
+   fires never reach `rollback[]`, and a count of `rollback[]` alone reads 0 by construction. The
+   record's shape and `schema_version` are unchanged: the advisory id is the rollback id the fire
+   carried before C87 (`tools/self-calibrate.ts`, `recordTick`, `tallySession`;
+   `test/self-calibration.test.ts`, the C87 case).
 5. Serve it. Every advisory fire the gate reports (`advisory_fires` on tick and verdict responses,
    C87) carries `self_calibration: { sessions, fires, upper95, measured_at, stale }` for the family
    that fired, and the verdict record carries the whole object. `stale` is true when the measurement

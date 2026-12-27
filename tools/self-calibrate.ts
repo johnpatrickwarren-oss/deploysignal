@@ -71,7 +71,9 @@ export function storeExclusions(store: string, serviceId: string): Array<{ start
 
 function inExclusion(ms: number, ex: Array<{ start: string; end: string }>): boolean { return ex.some((e) => ms >= Date.parse(e.start) && ms < Date.parse(e.end)); }
 
-export interface SeriesResult { series: string; sessions: Array<{ start: string; end: string; executable: boolean; void_reason: string | null; verdict: string | null; rollback_ids: Record<string, number>; extend_ids: Record<string, number> }> }
+export interface SeriesResult { series: string; sessions: Array<{ start: string; end: string; executable: boolean; void_reason: string | null; verdict: string | null; rollback_ids: Record<string, number>; extend_ids: Record<string, number>;
+  /** C87: advisory A/C/D fire ids (the rollback id each fire carried before C87) → first tick. */
+  advisory_ids: Record<string, number> }> }
 
 export interface SeriesInput { name: string; ticks: RawTick[] }
 interface Context { args: Args; repoRoot: string; exclusions: Array<{ start: string; end: string; source: string }>; calEnd: number; allStart: number; allEnd: number }
@@ -136,15 +138,22 @@ function compileConfig(ctx: Context, work: string, bundleDir: string): { compile
 
 type SessionRec = SeriesResult['sessions'][number];
 
-function recordTick(rec: SessionRec, r: any, k: number, last: boolean): void {
+/** `temporalAdvisoryFireIds` of the built engine (engine/_verdict-advisory.ts): the one definition of an
+ *  advisory temporal-path fire, shared with the gate service and with test/_c87-detection.ts. */
+type AdvisoryIds = (hr: unknown) => string[];
+
+function recordTick(rec: SessionRec, r: any, k: number, last: boolean, advisoryIds: AdvisoryIds): void {
   for (const f of r.healthResult?.rollback ?? []) if (!(f.id in rec.rollback_ids)) rec.rollback_ids[f.id] = k;
+  // C87 (John, 2026-12-26): an advisory A/C/D fire is a fire in the record. While TEMPORAL_PATH_AUTHORITY is
+  // 'advisory' these ids never reach rollback[]; counting rollback[] alone would read 0 by construction.
+  for (const id of advisoryIds(r.healthResult)) if (!(id in rec.advisory_ids)) rec.advisory_ids[id] = k;
   for (const f of r.healthResult?.extend ?? []) if (!(f.id in rec.extend_ids)) rec.extend_ids[f.id] = k;
   if (rec.verdict === null && r.verdict !== 'extend') rec.verdict = r.verdict;
   if (last && rec.verdict === null) rec.verdict = (r.healthResult && r.healthResult.extend.length > 0) ? 'extend' : 'proceed';
 }
 
 /** One session through the shipped orchestrate; fills verdict and the first-tick ids. */
-function replaySession(ctx: Context, engine: any, cfg: any, run: RawTick[], baseline: Record<string, number>, name: string, rec: SessionRec): void {
+function replaySession(ctx: Context, engine: any, cfg: any, run: RawTick[], baseline: Record<string, number>, name: string, rec: SessionRec, advisoryIds: AdvisoryIds): void {
   const { args } = ctx; const { orchestrate, TrendBuffer } = engine;
   const tb = new TrendBuffer(10);
   const scenario = { id: `self-cal-${name}`, riskLevel: args.risk_level, bakeHours: (args.session_ticks * args.tick_seconds) / 3600, author: 'human', changeType: 'config', timeWindow: 'ok', flags: { security: false, artifact_content: false, provenance: false, contract: false, toolchain: false, zeta: true, approval: true }, baseline };
@@ -153,7 +162,7 @@ function replaySession(ctx: Context, engine: any, cfg: any, run: RawTick[], base
     for (const key of Object.keys(live)) tb.push(key, live[key]);
     const d = new Date(run[k].t);
     const r = orchestrate({ liveMetrics: live, scenario, hoursElapsed: k * (scenario.bakeHours / run.length), trendBuffer: tb, tick: k, totalTicks: run.length, compiledConfig: cfg, currentHourOfDay: d.getUTCHours(), currentDayOfWeek: d.getUTCDay(), fusionTopology: 'portfolio' });
-    recordTick(rec, r, k, k === run.length - 1);
+    recordTick(rec, r, k, k === run.length - 1, advisoryIds);
   }
 }
 
@@ -162,16 +171,19 @@ const familyOf = (id: string): string => { const m = /^family_([A-E])_/.exec(id)
 interface Tally { sessions: number; fires: number; fam: Record<string, { sessions: number; fires: number; holds: number }>; holdIds: Record<string, number>; fireIds: Record<string, number> }
 
 function tallySession(t: Tally, rec: SessionRec): void {
-  t.sessions++; if (rec.verdict === 'rollback') t.fires++;
-  const famsR = new Set(Object.keys(rec.rollback_ids).map(familyOf)), famsE = new Set(Object.keys(rec.extend_ids).map(familyOf));
+  // a fire: the session rolled back, or it recorded an advisory A/C/D fire (detectedAt in test/_c87-detection.ts)
+  const fireIds = [...new Set([...Object.keys(rec.rollback_ids), ...Object.keys(rec.advisory_ids)])];
+  t.sessions++; if (rec.verdict === 'rollback' || Object.keys(rec.advisory_ids).length > 0) t.fires++;
+  const famsR = new Set(fireIds.map(familyOf)), famsE = new Set(Object.keys(rec.extend_ids).map(familyOf));
   for (const f of ['A', 'B', 'C', 'D', 'E']) { t.fam[f] ??= { sessions: 0, fires: 0, holds: 0 }; t.fam[f].sessions++; if (famsR.has(f)) t.fam[f].fires++; if (famsE.has(f)) t.fam[f].holds++; }
-  for (const id of Object.keys(rec.rollback_ids)) t.fireIds[id] = (t.fireIds[id] ?? 0) + 1;
+  for (const id of fireIds) t.fireIds[id] = (t.fireIds[id] ?? 0) + 1;
   for (const id of Object.keys(rec.extend_ids)) t.holdIds[id] = (t.holdIds[id] ?? 0) + 1;
 }
 
 /** 3. Non-overlapping sessions after the calibration end, per series. */
 function replayAll(ctx: Context, cfg: any, series: SeriesInput[], means: Record<string, Record<string, number>>): { results: SeriesResult[]; tally: Tally } {
   const engine = require(path.join(ctx.repoRoot, 'shared.js'));
+  const advisoryIds: AdvisoryIds = require(path.join(ctx.repoRoot, 'dist', 'engine', '_verdict-advisory')).temporalAdvisoryFireIds;
   const tally: Tally = { sessions: 0, fires: 0, fam: {}, holdIds: {}, fireIds: {} }; const results: SeriesResult[] = [];
   for (const s of series) {
     const ev = s.ticks.filter((x) => toMs(x.t) >= ctx.calEnd); const out: SessionRec[] = [];
@@ -179,8 +191,8 @@ function replayAll(ctx: Context, cfg: any, series: SeriesInput[], means: Record<
     for (let i = 0; i + ctx.args.session_ticks <= ev.length; i += ctx.args.session_ticks) {
       const run = ev.slice(i, i + ctx.args.session_ticks);
       const bad = run.find((x) => !usableTick(ctx, x));
-      const rec: SessionRec = { start: run[0].t, end: run[run.length - 1].t, executable: !bad, void_reason: bad ? voidReason(ctx, bad) : null, verdict: null, rollback_ids: {}, extend_ids: {} };
-      if (rec.executable) { replaySession(ctx, engine, cfg, run, baseline, s.name, rec); tallySession(tally, rec); }
+      const rec: SessionRec = { start: run[0].t, end: run[run.length - 1].t, executable: !bad, void_reason: bad ? voidReason(ctx, bad) : null, verdict: null, rollback_ids: {}, extend_ids: {}, advisory_ids: {} };
+      if (rec.executable) { replaySession(ctx, engine, cfg, run, baseline, s.name, rec, advisoryIds); tallySession(tally, rec); }
       out.push(rec);
     }
     results.push({ series: s.name, sessions: out });

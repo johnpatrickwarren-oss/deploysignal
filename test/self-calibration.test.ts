@@ -94,6 +94,29 @@ test('A3: a session serves the stored summary on tick and verdict; no record →
   assert.equal(s3.stale, true); assert.match(s3.stale_reason!, /different compiled config/);
 });
 
+/** The A1 lanes with p99_latency multiplied by `factor` on every tick after the calibration end: a planted
+ *  regression on the scored span, no dataset needed. */
+function convertLanesShifted(dir: string, factor: number): string[] {
+  const calEnd = Date.parse('2026-10-02T01:30:00Z');
+  return convertLanes(dir).map((p) => {
+    const r = JSON.parse(fs.readFileSync(p, 'utf8'));
+    for (const x of r.ticks) if (Date.parse(x.t) >= calEnd && Number.isFinite(x.metrics.p99_latency)) x.metrics.p99_latency *= factor;
+    fs.writeFileSync(p, JSON.stringify(r)); return p;
+  });
+}
+
+test('C87: an advisory Family A fire is a fire in the record — a x1.5 p99 shift planted on the scored span is counted (no dataset needed)', () => {
+  // John, 2026-12-26: self-calibration counts a rollback-class OR an advisory A/C/D fire (the corpus metric of
+  // test/_c87-detection.ts applied to ADR 0002). While TEMPORAL_PATH_AUTHORITY is 'advisory' no Family A fire
+  // reaches rollback[], so a record that read rollback[] alone would say 0 fires here by construction.
+  const dir = tmp('selfcal-c87-'); const raws = convertLanesShifted(dir, 1.5); const store = tmp('selfcal-c87-store-');
+  const { record } = runSelfCalibration(BASE(store, raws), ROOT);
+  assert.equal(record.sessions, 100);
+  assert.ok(record.per_family.A.fires >= 50, `Family A fired in ${record.per_family.A.fires} of ${record.sessions} shifted sessions`);
+  assert.ok(record.fires >= record.per_family.A.fires, `total fires ${record.fires} below Family A's ${record.per_family.A.fires}`);
+  assert.ok(Object.keys(record.fire_ids).some((id) => id.includes('p99_latency')), JSON.stringify(record.fire_ids));
+});
+
 const GWDG = process.env.GWDG_DATA ?? path.join(ROOT, '..', 'tessera', 'runs', 'gwdg-data', 'gwdg-gpu-node-telemetry-gpu-detachment-failures-2025-2026-v1.0.0');
 test('A4: a failing substrate — the GWDG unit the gate study rolled back reports fires in its null window (runs only with the dataset present; GWDG_DATA)', { skip: !fs.existsSync(path.join(GWDG, 'telemetry', 'ggpu129_2026-01-09_gpu-lost_tidy.csv')) }, async () => {
   // @ts-ignore — an .mjs study module without declarations
