@@ -1,6 +1,15 @@
 # North-Star Architecture — Math-Grounded Deployment Decision Platform
 
 _Status: Reference architecture. Non-binding. Drafted 2026-04-16._
+
+> **2026-12-27.** This document is the target as drafted in April 2026 and its text is unchanged.
+> It predates the studies that decided rollback authority. On real telemetry the temporal
+> portfolio it specifies failed its false-rollback bar on two of three substrates, and Families
+> A, C, D and E are advisory in code. The randomized twin, which this document does not describe,
+> is the path whose real-service A/A passed. Current state:
+> [`decisions/0001-twin-rollback-authority.md`](decisions/0001-twin-rollback-authority.md),
+> [`decisions/0002-self-calibration.md`](decisions/0002-self-calibration.md),
+> [`DORMANCY.md`](DORMANCY.md).
 _Companion docs: the project roadmap (deleted) (execution plan), the pitch draft (deleted) (narrative), `ARCHITECTURE.md` (current state), `DETECTOR-MATH-RESEARCH.md` (method survey)._
 
 This doc describes the system we'd build if we started clean today, knowing what we know about AI-inference workloads, what we know about the limits of hand-tuned detectors, and what the 2024–2026 literature on sequential testing, kernel two-sample tests, and conformal anomaly detection has made viable. It is the target architecture — not what exists, not a promise, but the shape everything should move toward.
