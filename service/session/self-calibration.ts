@@ -18,7 +18,7 @@ export interface SelfCalibrationRecord {
   span: { start: string; end: string; calibration_end: string; tick_seconds: number; session_ticks: number };
   exclusions: Array<{ start: string; end: string; source: string }>;
   sessions: number;                    // executable sessions replayed
-  fires: number;                       // sessions ending rollback (any family)
+  fires: number;                       // sessions that rolled back or recorded an advisory A/C/D fire (C87)
   upper95: number;                     // exact one-sided 95% upper bound on the per-session rate
   per_family: Record<string, SelfCalibrationFamily>;
   hold_ids: Record<string, number>;
